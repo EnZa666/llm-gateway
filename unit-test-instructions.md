@@ -1,26 +1,18 @@
 # Unit Test Instructions
 
-## Exact command
+Run all unit tests from the repository root:
 
 ```sh
-cd forge-llm-gateway && node --experimental-vm-modules node_modules/jest/bin/jest.js --testPathPattern="src/__tests__/llm-gateway.test.ts" --verbose
+npm test
 ```
 
-On Windows PowerShell:
-
-```powershell
-Set-Location "D:\Resume-Harness-V3\forge-llm-gateway"
-node --experimental-vm-modules "node_modules\jest\bin\jest.js" --testPathPattern="src/__tests__/llm-gateway.test.ts" --verbose
-```
-
-Via npm script:
+Run an individual test file:
 
 ```sh
-cd forge-llm-gateway && npm test
+npm test -- --runInBand src/__tests__/llm-gateway.test.ts
 ```
 
 ## Notes
 
 - Requires Node.js ≥ 18 with `--experimental-vm-modules` flag for ESM + Jest
-- `isolatedModules: true` is set in the ts-jest transform config (required for NodeNext ESM)
-- All 13 tests run in under 1 second; no real network calls
+- Tests mock provider calls and do not require API credentials or make real network requests

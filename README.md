@@ -6,6 +6,8 @@ Agent configuration is stored in a JSON file, including the provider, model, sys
 
 ## Install
 
+### Install the package
+
 ```bash
 npm install llm-gateway ai zod @ai-sdk/anthropic
 ```
@@ -15,6 +17,23 @@ npm install llm-gateway ai zod @ai-sdk/anthropic
 Install at least one provider: `@ai-sdk/anthropic >= 1.0.0` or `@ai-sdk/openai >= 1.0.0`
 
 **Requires:** Node.js ≥ 18 (ESM), TypeScript ≥ 5.3
+
+### Download and build from source
+
+To work from the repository instead of installing the package:
+
+```bash
+git clone https://github.com/EnZa666/llm-gateway.git
+cd llm-gateway
+npm install
+npm run build
+```
+
+Run the unit tests with:
+
+```bash
+npm test
+```
 
 ---
 
@@ -27,23 +46,23 @@ Define agents in a JSON file. You can add agents, change providers, and update p
 ```json
 {
   "agents": {
-    "resume-scorer": {
+    "document-reviewer": {
       "provider_package": "@ai-sdk/anthropic",
       "provider_factory_method": "anthropic",
       "model_identifier": "claude-sonnet-4-5",
       "settings": { "temperature": 0.3, "max_tokens": 1024 },
-      "system_rules": "You are a professional resume evaluator. Be concise and specific.",
-      "instruction_template": "Score this resume against the job description.\n\nResume:\n{{resume}}\n\nJob Description:\n{{jd}}",
+      "system_rules": "You are a professional document reviewer. Be concise and specific.",
+      "instruction_template": "Review this document against the provided criteria.\n\nDocument:\n{{document}}\n\nCriteria:\n{{criteria}}",
       "compliance_rules": [
         { "ruleId": "no-delve", "type": "REJECT", "pattern": "\\bdelve\\b", "flags": "gi" }
       ]
     },
-    "cover-letter-writer": {
+    "text-summarizer": {
       "provider_package": "@ai-sdk/openai",
       "provider_factory_method": "openai",
       "model_identifier": "gpt-4o",
       "settings": { "temperature": 0.7, "max_tokens": 800 },
-      "system_rules": "You are a professional cover letter writer."
+      "system_rules": "You summarize text clearly and accurately."
     }
   }
 }
@@ -56,14 +75,14 @@ import { GatewayConfigLoader } from 'llm-gateway';
 
 const loader = await GatewayConfigLoader.fromFile('./agents.json');
 
-const scorer = loader.get('resume-scorer');
-const result = await scorer.executeTextTask({
-  resume: resumeText,
-  jd: jobDescriptionText,
+const reviewer = loader.get('document-reviewer');
+const result = await reviewer.executeTextTask({
+  document: inputText,
+  criteria: reviewCriteria,
 });
 
 console.log(result.data);
-// → scored feedback, filler stripped, compliance rules applied
+// → document review, filler stripped, compliance rules applied
 
 console.log(result.telemetry);
 // → { tokensConsumedInput: 312, tokensConsumedOutput: 498, executionDurationMs: 2041 }
@@ -97,7 +116,7 @@ You can also create a gateway in code, without using a config file:
 import { LLMGateway } from 'llm-gateway';
 
 const gateway = new LLMGateway({
-  phase_id: 'cover-letter',
+  phase_id: 'text-summary',
   runtime_execution: {
     provider_package: '@ai-sdk/anthropic',
     provider_factory_method: 'anthropic',
@@ -108,8 +127,8 @@ const gateway = new LLMGateway({
 
 const result = await gateway.executeTextTask(
   'You are a professional writing assistant.',
-  'Write a cover letter for a senior engineer role.',
-  JSON.stringify({ company: 'Acme', role: 'Senior Engineer' }),
+  'Summarize the key points in this update.',
+  JSON.stringify({ update: 'Version 2.4 adds export support and improves startup time.' }),
 );
 ```
 
@@ -337,17 +356,17 @@ Retries are triggered only by `PROVIDER_RATE_LIMIT_EXCEEDED` and `PROVIDER_SERVE
 import { z } from 'zod';
 import { GatewayConfigLoader } from 'llm-gateway';
 
-const ScoreSchema = z.object({
+const ReviewSchema = z.object({
   score: z.number().min(0).max(10),
   rationale: z.string(),
 });
 
 const loader = await GatewayConfigLoader.fromFile('./agents.json');
-const scorer = loader.get('resume-scorer');
+const reviewer = loader.get('document-reviewer');
 
-const result = await scorer.executeStructuredTask(
-  { resume: resumeText, jd: jobDescriptionText },
-  ScoreSchema,
+const result = await reviewer.executeStructuredTask(
+  { document: inputText, criteria: reviewCriteria },
+  ReviewSchema,
 );
 
 console.log(result.data.score);     // → 8

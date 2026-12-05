@@ -1,5 +1,5 @@
 /**
- * eval-harness.ts — Standalone evaluation script for FORGE LLM Gateway
+ * eval-harness.ts — Standalone evaluation script for llm-gateway
  * Run with: npx tsx eval/eval-harness.ts
  * Not wired to Jest; run manually when switching providers.
  */
@@ -41,7 +41,7 @@ const PROVIDER_CONFIGS: PhaseRuntimeConfig[] = [
   },
 ];
 
-async function runDeterministicEval(systemRules: string, jdContent: string): Promise<void> {
+async function runDeterministicEval(systemRules: string, inputContent: string): Promise<void> {
   console.log('\n=== Deterministic Contract Eval ===');
   let passed = 0;
   for (const config of PROVIDER_CONFIGS) {
@@ -49,8 +49,8 @@ async function runDeterministicEval(systemRules: string, jdContent: string): Pro
     try {
       const result = await gw.executeStructuredTask(
         systemRules,
-        'Analyze the following job description and return a structured evaluation.',
-        jdContent,
+        'Analyze the following text and return a structured evaluation.',
+        inputContent,
         mockEvalSchema,
       );
       console.log(
@@ -73,7 +73,7 @@ async function runDeterministicEval(systemRules: string, jdContent: string): Pro
   console.log(`Deterministic eval: ${passed}/${PROVIDER_CONFIGS.length} providers passed.\n`);
 }
 
-async function runSemanticEval(systemRules: string, jdContent: string): Promise<void> {
+async function runSemanticEval(systemRules: string, inputContent: string): Promise<void> {
   console.log('=== Semantic LLM-as-Judge Eval ===');
   const complianceRules = [
     {
@@ -95,8 +95,8 @@ async function runSemanticEval(systemRules: string, jdContent: string): Promise<
   const subjectGw = new LLMGateway(subjectConfig);
   const subjectResult = await subjectGw.executeTextTask(
     systemRules,
-    'Summarize the key requirements from the following job description in two sentences.',
-    jdContent,
+    'Summarize the key information from the following text in two sentences.',
+    inputContent,
     complianceRules,
   );
   console.log(`Subject output: "${subjectResult.data.slice(0, 120)}..."`);
@@ -125,16 +125,16 @@ async function runSemanticEval(systemRules: string, jdContent: string): Promise<
 }
 
 async function main(): Promise<void> {
-  console.log('FORGE LLM Gateway — Eval Harness');
+  console.log('llm-gateway — Eval Harness');
   console.log('================================\n');
 
-  const [systemRules, jdContent] = await Promise.all([
+  const [systemRules, inputContent] = await Promise.all([
     loadFixture('mock-rules.md'),
-    loadFixture('mock-jd.md'),
+    loadFixture('mock-input.md'),
   ]);
 
-  await runDeterministicEval(systemRules, jdContent);
-  await runSemanticEval(systemRules, jdContent);
+  await runDeterministicEval(systemRules, inputContent);
+  await runSemanticEval(systemRules, inputContent);
 
   console.log('All evals passed.');
 }
