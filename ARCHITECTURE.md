@@ -62,7 +62,13 @@ A new instance always gets a fresh provider; there is no module-level shared sta
 
 ### Typed error surface
 
-Every failure is converted to a `ForgeGatewayError` with a `GatewayErrorCode` before it leaves the class. HTTP status codes are mapped deterministically; ambiguous cases (HTTP 400) fall back to message heuristics before defaulting to `PROVIDER_SERVER_ERROR`. This means callers can `switch` on `err.errorCode` without inspecting raw HTTP responses.
+Provider and execution failures inside `LLMGateway` are converted to a `ForgeGatewayError` with a `GatewayErrorCode`. HTTP status codes are mapped deterministically; ambiguous cases (HTTP 400) fall back to message heuristics before defaulting to `PROVIDER_SERVER_ERROR`. Callers can `switch` on `err.errorCode` without inspecting raw HTTP responses.
+
+Configuration loading and provider setup have separate boundaries:
+
+- `GatewayConfigLoader` schema validation rejects malformed agent definitions and returns configuration errors around file and environment loading.
+- `LLMGateway` validates provider package and factory names again as defence in depth for direct construction.
+- Invalid regular-expression sources or flags can still throw before a compliance rule is applied. Callers should treat this as configuration failure and validate or restrict rule input.
 
 ### Retry scope
 
@@ -75,6 +81,18 @@ The retry sleep function defaults to `setTimeout`-backed `Promise<void>` but is 
 ### Compliance rule ordering
 
 `REPLACE` rules run before `REJECT` rules. This allows a normalisation pass (e.g. `optimize → optimise`) before a content gate fires, avoiding false positives when the substitution itself would have satisfied the gate.
+
+The order of rules in a configuration is preserved. Within that pass, `REPLACE` rules are applied in array order and then `REJECT` rules are tested against the transformed output.
+
+### Trust and security boundaries
+
+The library accepts provider configuration and compliance patterns as application-controlled input. Those inputs form a trust boundary:
+
+- Package names and factory methods are allow-shaped rather than arbitrary code passed to a shell.
+- Provider packages are dynamically imported, so only explicitly supported packages should be installed and used.
+- Configuration files should not be treated as secret storage; API credentials should remain in environment variables.
+- Diagnostics may contain provider payload details and must not be logged directly or returned to end users.
+- Compliance rules are output guards, not prompt-injection isolation or general content-safety controls.
 
 ## Module structure
 
@@ -113,7 +131,7 @@ The test suite covers:
 
 ### Template resolution
 
-`{{variable}}` substitution uses a single `String.prototype.replace` with a named-capture regex. Variables that appear in the template but are absent from the supplied map throw immediately with the missing key named in the message — this surfaces misconfigured templates at call time rather than silently producing empty strings.
+`{{variable}}` substitution uses a single `String.prototype.replace` call with a capture-group regex. Variables that appear in the template but are absent from the supplied map throw immediately with the missing key named in the message — this surfaces misconfigured templates at call time rather than silently producing empty strings.
 
 The presence check uses `Object.hasOwn` rather than the `in` operator. The `in` operator traverses the prototype chain, so a template variable named `toString` or `constructor` would silently resolve to the inherited function's string representation rather than throw; `Object.hasOwn` restricts the lookup to own properties only.
 
@@ -125,7 +143,7 @@ All three entry points (`fromFile`, `fromEnv`, `fromObject`) run the config thro
 
 - `provider_package` must be a valid npm package name and not a Node.js built-in
 - `provider_factory_method` must be a safe JS identifier (no `__` prefix, no `constructor`)
-- `compliance_rules[].pattern` must be ≤ 500 characters (ReDoS prevention)
+- `compliance_rules[].pattern` must be ≤ 500 characters (defensive pattern-length limit; it does not prove a pattern is ReDoS-safe)
 - All required fields must be present and correctly typed
 
 Removing the `as GatewayConfig` cast after the Zod parse means TypeScript verifies structural compatibility between the schema's inferred type and `GatewayConfig` at compile time; future drift between the two will be a build error rather than a silent runtime mismatch.
@@ -134,9 +152,49 @@ Removing the `as GatewayConfig` cast after the Zod parse means TypeScript verifi
 
 The loader holds the parsed `GatewayConfig` and constructs a fresh `ConfiguredLLMGateway` on each `get()` call. Callers that want to reuse an instance cache it themselves; the library does not maintain a singleton registry.
 
+## Operational considerations
+
+### Retries
+
+Only rate-limit and server errors enter the retry loop. Retry delays are deterministic in code (`2 s`, `4 s`, `8 s`) plus random jitter of up to `1 s`; each provider call therefore has at most three attempts.
+
+Callers using this library behind an HTTP API should set outer request timeouts that account for the full retry window and add an application-level cancellation strategy where possible.
+
+### Telemetry
+
+Every successful text or structured result includes input and output token counts plus wall-clock execution duration. Telemetry is scoped to one gateway call and is not persisted or exported by the library.
+
+For production observability, callers should:
+
+- record telemetry alongside provider/model identifiers,
+- add correlation and user/request identifiers at the application boundary,
+- track retry and error-code distributions,
+- set cost dashboards around token-volume metrics,
+- avoid placing provider response diagnostics in ordinary application logs.
+
+### Deployment
+
+- Build for Node.js ≥ 18 and ESM.
+- Install provider SDK peer dependencies explicitly.
+- Rebuild and redeploy after TypeScript package updates when provider types or runtime SDK behavior may change.
+- Read configuration once where practical, but call `get()` for each agent instance intentionally; the loader does not cache gateways.
+- Health checks should verify configuration parsing and provider initialization rather than assuming dynamic import success.
+
+### Testing
+
+The unit suite mocks the Vercel AI SDK and provider modules and therefore tests gateway behavior without network credentials. Live integration tests should cover at least:
+
+- provider authentication and model availability,
+- actual token usage field shapes,
+- provider-specific 400/402/429 responses,
+- schema output compatibility,
+- finish reasons,
+- malformed compliance rules,
+- timeout and cancellation behavior.
+
 ## What this library does not do
 
-- **Prompt templating** — callers own `systemRules`, `instructions`, and `contextPayload` as plain strings.
+- **Prompt hosting** — the direct API accepts plain `systemRules`, `instructions`, and `contextPayload`; only the configured-gateway layer adds `{{variable}}` template expansion.
 - **Conversation history** — stateless; each call is independent.
 - **Streaming** — both methods return after the full response is available.
 - **Distributed tracing** — telemetry is returned in the response envelope; span creation is the caller's responsibility.

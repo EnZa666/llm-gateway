@@ -142,11 +142,31 @@ sites stay clean and the behaviour doesn't drift as you add agents.
 - **Provider switching** — change `provider_package` and `provider_factory_method` in config; no code changes
 - **JSON config** — load agent settings from a file, an env var, or a plain object
 - **Instruction templates** — define `{{variable}}` placeholders in config; fill them at call time
-- **Typed errors** — every failure maps to a `GatewayErrorCode`; `switch` on it without inspecting raw HTTP
+- **Typed provider errors** — provider and execution failures inside `LLMGateway` map to a `GatewayErrorCode`; `switch` on it without inspecting raw HTTP
 - **Automatic retry** — exponential backoff with jitter for rate limits and server errors (3 attempts; 2 s, 4 s, 8 s)
 - **Response telemetry** — every call returns `tokensConsumedInput`, `tokensConsumedOutput`, and `executionDurationMs`
 - **Output compliance** — define `REPLACE` or `REJECT` rules per agent in config; `REPLACE` runs before `REJECT`
 - **Filler-text stripping** — leading and trailing AI filler phrases are removed from text responses
+
+## Configuration best practices
+
+- Keep `agents.json` out of source control when it contains environment-specific provider settings or secrets. Provider credentials should remain in environment variables.
+- Pin provider packages and model identifiers intentionally. A model identifier or provider SDK update can change output shape and quality.
+- Keep instructions and system rules in version-controlled configuration or content management, then review compliance-rule changes as code.
+- Use `REPLACE` rules for normalization and `REJECT` rules for explicit output gates. Keep patterns narrow and test each rule against representative expected outputs.
+- Prefer `@ai-sdk/*` packages and supported factory methods. Provider packages and factory names are validated before dynamic import.
+- Supply variables for every `{{variable}}` placeholder. Extra variables are ignored.
+- Use `executeStructuredTask` and a Zod schema whenever a caller depends on a stable machine-readable result.
+
+## Limitations and failure handling
+
+- The gateway is stateless and does not maintain conversation history.
+- Text and structured methods do not expose streaming.
+- There is no built-in request cancellation or provider timeout; applications should enforce outer HTTP/request deadlines.
+- Provider SDK and model behavior remain provider-dependent. The gateway does not normalize response metadata beyond token usage and finish reason where applicable.
+- Compliance rules operate on generated text and are not a substitute for model safety systems or prompt-injection isolation.
+- Keep `ForgeGatewayError.diagnostics` as internal debugging data. It may contain provider response details.
+- Catch provider execution errors by `errorCode`; catch configuration-loading or malformed-regex errors separately when initializing the gateway.
 
 ---
 
@@ -244,13 +264,14 @@ interface SerializedComplianceRule {
   type: 'REPLACE' | 'REJECT';
   pattern: string;           // RegExp source, e.g. "\\bdelve\\b" — max 500 chars
   flags?: string;            // RegExp flags, e.g. "gi"
-  replacementValue?: string; // required when type === 'REPLACE'
+  replacementValue?: string; // optional; missing values remove matched text
   customErrorMessage?: string;
 }
 ```
 
-> **Note:** `pattern` is capped at 500 characters. Longer patterns are rejected at
-> config-load time to prevent catastrophic-backtracking (ReDoS) attacks.
+> **Note:** `pattern` is capped at 500 characters. This is a defensive length limit,
+> but it does not make every regular expression safe. Test untrusted-looking patterns
+> carefully and avoid complex nested quantifiers or ambiguous overlapping alternatives.
 
 #### `PhaseRuntimeConfig` (direct API)
 
