@@ -9,7 +9,7 @@ Agent configuration is stored in a JSON file, including the provider, model, sys
 ### Install the package
 
 ```bash
-npm install llm-gateway ai zod @ai-sdk/anthropic
+npm install ai zod @ai-sdk/anthropic
 ```
 
 **Peer dependencies:** `ai >= 4.0.0`, `zod >= 3.0.0`
