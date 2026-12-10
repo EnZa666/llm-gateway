@@ -186,7 +186,7 @@ Retry handling, compliance rules, filler-text removal, and token telemetry work 
 ### `GatewayConfigLoader`
 
 | Method | Returns | Description |
-|---|---|---|
+| --- | --- | --- |
 | `fromObject(config)` | `GatewayConfigLoader` | Loads and validates configuration from a plain object. |
 | `fromFile(path)` | `Promise<GatewayConfigLoader>` | Loads and validates configuration from a JSON file. |
 | `fromEnv(varName?)` | `GatewayConfigLoader` | Loads and validates configuration from an environment variable. Defaults to `LLM_GATEWAY_CONFIG`. |
@@ -217,7 +217,7 @@ Uses the same instruction resolution as `executeTextTask`. Returns `GatewayRespo
 ### `new LLMGateway(config, delayFn?)`
 
 | Param | Type | Description |
-|---|---|---|
+| --- | --- | --- |
 | `config` | `PhaseRuntimeConfig` | Provider and model configuration. |
 | `delayFn` | `(ms: number) => Promise<void>` | Overrides the retry delay. Useful in tests. |
 
@@ -330,7 +330,7 @@ interface GatewayResponseEnvelope<T> {
 ### `GatewayErrorCode`
 
 | Code | Trigger |
-|---|---|
+| --- | --- |
 | `DYNAMIC_IMPORT_FAILED` | The provider package could not be loaded. |
 | `PROVIDER_AUTHENTICATION_ERROR` | HTTP 401 / 403. |
 | `PROVIDER_RATE_LIMIT_EXCEEDED` | HTTP 429 (rate limit; retried). |
